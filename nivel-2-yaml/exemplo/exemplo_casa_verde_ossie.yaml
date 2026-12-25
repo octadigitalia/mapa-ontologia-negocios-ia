@@ -1,0 +1,260 @@
+# Exemplo preenchido: Camada Semantica Apache Ossie (Nivel 2 - YAML)
+# Caso ilustrativo ficticio: Casa Verde Cafe & Emporio
+# Por: Matheus Santos @matheuz.ia (Edicao: Dezembro de 2026)
+# Base tecnica: Apache Ossie Core Metadata Specification 0.3.0.dev0 (draft em incubacao)
+# Schema oficial: https://github.com/apache/ossie/blob/main/core-spec/ossie-schema.json
+
+version: "0.3.0.dev0"
+name: casa_verde_comercial_financeiro
+description: >
+  Modelo semantico comercial e financeiro da Casa Verde Cafe & Emporio (simulacao ilustrativa).
+  Fonte oficial para receita faturada, pedidos, carteira de clientes e recebimentos.
+ai_context:
+  instructions: >
+    Use este modelo para responder perguntas sobre vendas, receita liquida,
+    ticket medio, carteira de clientes ativos e caixa recebido.
+    Nunca some pedidos com status 'cancelado' ou 'orcamento' em metricas de receita.
+    Nunca cruze pedidos diretamente com pagamentos para somar receita (risco de duplicacao por parcelas).
+    Receita liquida e sempre medida em reais (BRL), sem frete e ja abatendo descontos.
+  examples:
+    - "Qual foi a receita liquida de novembro de 2026?"
+    - "Quantos pedidos faturados tivemos por segmento (B2B vs B2C)?"
+    - "Qual foi o valor efetivamente recebido em caixa em novembro de 2026?"
+
+datasets:
+  - name: clientes
+    source:
+      kind: table
+      identifier: [crm, public, clientes_crm]
+    primary_key: [cod_cli]
+    description: "Cadastro oficial de clientes (fonte de verdade para segmento e razao social)."
+    ai_context:
+      synonyms: ["compradores", "contas", "carteira"]
+      instructions: >
+        A coluna cad_ativo indica apenas se o cadastro nao foi arquivado.
+        Para saber se um cliente esta comercialmente ativo, verifique se houve
+        pelo menos um pedido faturado nos ultimos 90 dias no dataset pedidos.
+    fields:
+      - name: cod_cli
+        display_name: "Codigo do Cliente"
+        description: "Identificador unico do cliente no CRM."
+        datatype: Integer
+        expression:
+          sql: cod_cli
+      - name: nm_razao
+        display_name: "Nome ou Razao Social"
+        description: "Nome fantasia ou razao social do cliente."
+        datatype: String
+        expression:
+          sql: nm_razao
+      - name: tipo_seg
+        display_name: "Segmento"
+        description: "Classificacao comercial do cliente (B2B ou B2C)."
+        datatype: String
+        ai_context:
+          synonyms: ["canal", "perfil do cliente"]
+        expression:
+          sql: tipo_seg
+      - name: cad_ativo
+        display_name: "Cadastro Ativo no CRM"
+        description: "Flag administrativa do CRM (1 = cadastro aberto, 0 = arquivado). Nao usar como sinonimo de cliente ativo comercial."
+        datatype: Integer
+        expression:
+          sql: cad_ativo
+      - name: dt_cad
+        display_name: "Data de Cadastro"
+        description: "Data de entrada do cliente no CRM."
+        datatype: Date
+        dimension:
+          is_time: true
+        expression:
+          sql: dt_cad
+
+  - name: pedidos
+    source:
+      kind: table
+      identifier: [erp, public, pedidos_erp]
+    primary_key: [id_ped]
+    description: "Pedidos emitidos no ERP. Cada linha representa um pedido unico."
+    ai_context:
+      synonyms: ["vendas", "ordens", "faturamento"]
+      instructions: >
+        Sempre filtrar status_pedido = 'faturado' para calculos de receita e volume de vendas.
+        Pedidos com status 'cancelado' ou 'orcamento' nao representam receita.
+    fields:
+      - name: id_ped
+        display_name: "ID do Pedido"
+        description: "Identificador unico do pedido no ERP."
+        datatype: Integer
+        expression:
+          sql: id_ped
+      - name: cod_cli
+        display_name: "Codigo do Cliente"
+        description: "Chave estrangeira que liga o pedido ao cadastro de clientes no CRM."
+        datatype: Integer
+        expression:
+          sql: cod_cli
+      - name: dt_emis
+        display_name: "Data de Emissao"
+        description: "Data oficial de competencia do pedido (fuso America/Sao_Paulo)."
+        datatype: Date
+        dimension:
+          is_time: true
+        extended_metadata:
+          default_time_granularity: month
+        expression:
+          sql: dt_emis
+      - name: status_pedido
+        display_name: "Status do Pedido"
+        description: "Situacao do pedido no ERP ('faturado', 'cancelado', 'orcamento')."
+        datatype: String
+        expression:
+          sql: st_ped
+      - name: valor_bruto_brl
+        display_name: "Valor Bruto (BRL)"
+        description: "Valor dos produtos antes de descontos, sem frete."
+        datatype: Decimal
+        expression:
+          sql: vl_bruto
+      - name: valor_desconto_brl
+        display_name: "Desconto (BRL)"
+        description: "Desconto comercial concedido no pedido."
+        datatype: Decimal
+        expression:
+          sql: vl_desc
+      - name: valor_frete_brl
+        display_name: "Frete (BRL)"
+        description: "Valor de frete cobrado a parte. Nao entra na receita liquida de produtos."
+        datatype: Decimal
+        expression:
+          sql: vl_frete
+      - name: valor_liquido_brl
+        display_name: "Valor Liquido do Pedido (BRL)"
+        description: "Valor dos produtos apos desconto (vl_bruto - vl_desc), excluindo frete."
+        datatype: Decimal
+        expression:
+          sql: vl_bruto - vl_desc
+    metrics:
+      - name: receita_liquida_brl
+        display_name: "Receita Liquida (BRL)"
+        description: "Soma do valor liquido (bruto menos desconto, sem frete) apenas de pedidos faturados."
+        datatype: Decimal
+        extended_metadata:
+          desired_direction: higher_is_better
+        ai_context:
+          synonyms: ["faturamento liquido", "receita de vendas", "vendas liquidas"]
+          instructions: "Metrica oficial de faturamento da empresa. Exclui frete, cancelados e orcamentos."
+        expression:
+          sql: "SUM(CASE WHEN status_pedido = 'faturado' THEN valor_liquido_brl ELSE 0 END)"
+      - name: pedidos_faturados
+        display_name: "Pedidos Faturados"
+        description: "Quantidade de pedidos distintos efetivamente faturados."
+        datatype: Integer
+        extended_metadata:
+          desired_direction: higher_is_better
+        expression:
+          sql: "COUNT(DISTINCT CASE WHEN status_pedido = 'faturado' THEN id_ped END)"
+      - name: ticket_medio_brl
+        display_name: "Ticket Medio (BRL)"
+        description: "Receita liquida dividida pela quantidade de pedidos faturados."
+        datatype: Decimal
+        extended_metadata:
+          desired_direction: higher_is_better
+        expression:
+          sql: >
+            SUM(CASE WHEN status_pedido = 'faturado' THEN valor_liquido_brl ELSE 0 END)
+            / NULLIF(COUNT(DISTINCT CASE WHEN status_pedido = 'faturado' THEN id_ped END), 0)
+
+  - name: pagamentos
+    source:
+      kind: table
+      identifier: [financeiro, public, pagamentos_fin]
+    primary_key: [id_pag]
+    description: "Parcelas e recebimentos financeiros vinculados aos pedidos. Um pedido pode ter varias linhas aqui."
+    ai_context:
+      synonyms: ["recebimentos", "parcelas", "caixa"]
+      instructions: >
+        Use este dataset apenas para regime de caixa (valores efetivamente recebidos ou em aberto).
+        Cada pedido pode ter varias parcelas (relacao ManyToOne de pagamentos para pedidos).
+    fields:
+      - name: id_pag
+        display_name: "ID do Pagamento"
+        description: "Identificador unico da parcela no financeiro."
+        datatype: Integer
+        expression:
+          sql: id_pag
+      - name: id_ped
+        display_name: "ID do Pedido"
+        description: "Chave estrangeira que liga a parcela ao pedido no ERP."
+        datatype: Integer
+        expression:
+          sql: id_ped
+      - name: parcela
+        display_name: "Numero da Parcela"
+        description: "Sequencia da parcela dentro do pedido."
+        datatype: Integer
+        expression:
+          sql: parcela
+      - name: dt_pag
+        display_name: "Data de Pagamento ou Vencimento"
+        description: "Data da liquidacao ou do vencimento previsto da parcela."
+        datatype: Date
+        dimension:
+          is_time: true
+        expression:
+          sql: dt_pag
+      - name: valor_pago_brl
+        display_name: "Valor da Parcela (BRL)"
+        description: "Valor financeiro da parcela (inclui frete quando cobrado no boleto)."
+        datatype: Decimal
+        expression:
+          sql: vl_pago
+      - name: status_pagamento
+        display_name: "Status do Pagamento"
+        description: "Situacao financeira da parcela ('liquidado', 'aberto', 'inadimplente')."
+        datatype: String
+        expression:
+          sql: st_pag
+    metrics:
+      - name: caixa_recebido_brl
+        display_name: "Caixa Recebido (BRL)"
+        description: "Soma das parcelas com status 'liquidado' no periodo da data de pagamento."
+        datatype: Decimal
+        extended_metadata:
+          desired_direction: higher_is_better
+        ai_context:
+          synonyms: ["recebimentos liquidados", "entradas de caixa"]
+        expression:
+          sql: "SUM(CASE WHEN status_pagamento = 'liquidado' THEN valor_pago_brl ELSE 0 END)"
+
+relationships:
+  - name: pedidos_para_clientes
+    from: pedidos
+    to: clientes
+    from_columns: [cod_cli]
+    to_columns: [cod_cli]
+    cardinality: ManyToOne
+    ai_context:
+      instructions: "Cada pedido pertence a exatamente um cliente. Um cliente pode ter varios pedidos."
+  - name: pagamentos_para_pedidos
+    from: pagamentos
+    to: pedidos
+    from_columns: [id_ped]
+    to_columns: [id_ped]
+    cardinality: ManyToOne
+    ai_context:
+      instructions: >
+        Cada parcela pertence a um pedido, mas um pedido pode ter varias parcelas.
+        Nunca some colunas de pedidos apos cruzar com pagamentos sem agregar pagamentos primeiro.
+
+metrics:
+  - name: clientes_com_pedido_faturado
+    display_name: "Clientes com Pedido Faturado"
+    description: "Contagem de clientes distintos que tiveram ao menos um pedido faturado no periodo filtrado."
+    datatype: Integer
+    extended_metadata:
+      desired_direction: higher_is_better
+    ai_context:
+      instructions: "Para 'clientes ativos', aplicar filtro de periodo dos ultimos 90 dias sobre pedidos.dt_emis."
+    expression:
+      sql: "COUNT(DISTINCT CASE WHEN pedidos.status_pedido = 'faturado' THEN pedidos.cod_cli END)"
