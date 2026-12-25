@@ -1,0 +1,123 @@
+# Template: Camada Semantica Apache Ossie (Nivel 2 - YAML)
+# Por: Matheus Santos @matheuz.ia (Edicao: Dezembro de 2026)
+# Base tecnica: Apache Ossie Core Metadata Specification 0.3.0.dev0 (draft em incubacao)
+# Schema oficial: https://github.com/apache/ossie/blob/main/core-spec/ossie-schema.json
+
+version: "0.3.0.dev0"
+name: nome_do_modelo_semantico
+description: >
+  Descreva em 1 ou 2 frases qual area do negocio este modelo cobre
+  e para quais decisoes ele e a fonte oficial.
+ai_context:
+  instructions: >
+    Regras globais para a IA: qual moeda usar, qual fuso horario aplicar,
+    quais registros excluir por padrao (ex.: testes, cancelados, estornos)
+    e quais cruzamentos nunca fazer sem agregacao previa.
+  examples:
+    - "Pergunta de competencia 1 (ex.: Qual foi a receita liquida no mes passado?)"
+    - "Pergunta de competencia 2 (ex.: Quantos clientes ativos temos por canal?)"
+
+datasets:
+  - name: entidade_dimensao
+    source:
+      kind: table
+      identifier: [sistema, esquema, nome_fisico_tabela_dimensao]
+    primary_key: [id_entidade]
+    description: "Cadastro oficial da entidade (ex.: clientes, produtos, fornecedores)."
+    ai_context:
+      synonyms: ["sinonimo_1", "sinonimo_2"]
+      instructions: "Explique armadilhas de colunas deste cadastro."
+    fields:
+      - name: id_entidade
+        display_name: "ID da Entidade"
+        description: "Chave primaria fisica exatamente como esta na base."
+        datatype: Integer
+        expression:
+          sql: coluna_id_fisica
+      - name: nome_entidade
+        display_name: "Nome"
+        description: "Nome exibido nos relatorios."
+        datatype: String
+        expression:
+          sql: coluna_nome_fisica
+      - name: categoria
+        display_name: "Categoria"
+        description: "Agrupamento principal para filtros e recortes."
+        datatype: String
+        expression:
+          sql: coluna_categoria_fisica
+
+  - name: entidade_fato
+    source:
+      kind: table
+      identifier: [sistema, esquema, nome_fisico_tabela_fato]
+    primary_key: [id_transacao]
+    description: "Tabela de eventos ou transacoes (ex.: pedidos, atendimentos, notas fiscais)."
+    ai_context:
+      synonyms: ["sinonimo_fato_1", "sinonimo_fato_2"]
+      instructions: "Indique qual filtro de status e obrigatorio para metricas oficiais."
+    fields:
+      - name: id_transacao
+        display_name: "ID da Transacao"
+        description: "Identificador unico de cada registro."
+        datatype: Integer
+        expression:
+          sql: coluna_id_transacao
+      - name: id_entidade
+        display_name: "ID da Entidade"
+        description: "Chave estrangeira para ligar com entidade_dimensao."
+        datatype: Integer
+        expression:
+          sql: coluna_fk_entidade
+      - name: data_competencia
+        display_name: "Data de Competencia"
+        description: "Data oficial usada nos fechamentos mensais."
+        datatype: Date
+        dimension:
+          is_time: true
+        extended_metadata:
+          default_time_granularity: month
+        expression:
+          sql: coluna_data_fisica
+      - name: status_registro
+        display_name: "Status"
+        description: "Valores possiveis na base (ex.: 'valido', 'cancelado', 'rascunho')."
+        datatype: String
+        expression:
+          sql: coluna_status_fisica
+      - name: valor_liquido
+        display_name: "Valor Liquido"
+        description: "Formula no nivel da linha (ex.: valor_bruto - desconto)."
+        datatype: Decimal
+        expression:
+          sql: coluna_valor_bruto - coluna_desconto
+    metrics:
+      - name: metrica_principal
+        display_name: "Metrica Principal"
+        description: "Definicao em linguagem de negocio, incluindo o que entra e o que fica de fora."
+        datatype: Decimal
+        extended_metadata:
+          desired_direction: higher_is_better
+        ai_context:
+          synonyms: ["apelido_metrica_1", "apelido_metrica_2"]
+          instructions: "Regra obrigatoria para a IA ao calcular esta metrica."
+        expression:
+          sql: "SUM(CASE WHEN status_registro = 'valido' THEN valor_liquido ELSE 0 END)"
+
+relationships:
+  - name: fato_para_dimensao
+    from: entidade_fato
+    to: entidade_dimensao
+    from_columns: [id_entidade]
+    to_columns: [id_entidade]
+    cardinality: ManyToOne
+    ai_context:
+      instructions: "Explique a cardinalidade (ex.: cada transacao tem 1 cliente; 1 cliente tem varias transacoes)."
+
+metrics:
+  - name: metrica_entre_datasets
+    display_name: "Metrica Entre Tabelas"
+    description: "Metrica que combina campos de mais de um dataset (use dataset.campo)."
+    datatype: Integer
+    expression:
+      sql: "COUNT(DISTINCT CASE WHEN entidade_fato.status_registro = 'valido' THEN entidade_fato.id_entidade END)"
