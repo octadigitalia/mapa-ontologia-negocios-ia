@@ -14,7 +14,7 @@ A ideia central: antes de conectar uma IA nos seus dados, escreva um mapa claro 
 ├── nivel-1-markdown/
 │   └── mapa-de-negocio-1-pagina.md           Template do Mapa de Negócio (Nível 1)
 └── nivel-2-yaml/
-    ├── guia-camada-semantica-ossie.md        Explicação do Nível 2 com os dois YAMLs
+    ├── guia-camada-semantica-ossie.md        Quando usar o Nível 2 e como validar
     ├── template_camada_semantica_ossie.yaml  Modelo em branco (Nível 2)
     └── exemplo/
         └── exemplo_casa_verde_ossie.yaml     Exemplo preenchido (simulação ilustrativa)
@@ -24,7 +24,7 @@ A ideia central: antes de conectar uma IA nos seus dados, escreva um mapa claro 
 | --- | --- |
 | `guia/guia-ontologia-na-pratica.md` | Explica o que é ontologia no dia a dia, por que a IA erra sem ela, a escada de 4 níveis, o método em 5 etapas, o caso prático, o checklist de validação e as referências. Comece por aqui. |
 | `nivel-1-markdown/mapa-de-negocio-1-pagina.md` | Template em Markdown para preencher hoje, sem código. Você anexa o arquivo pronto no contexto da sua IA. |
-| `nivel-2-yaml/guia-camada-semantica-ossie.md` | Explica quando usar o Nível 2 e traz os dois YAMLs em blocos de texto, mais como validar. |
+| `nivel-2-yaml/guia-camada-semantica-ossie.md` | Explica quando usar o Nível 2, os principais blocos do padrão e como validar o YAML. |
 | `nivel-2-yaml/template_camada_semantica_ossie.yaml` | Modelo YAML em branco para copiar e adaptar. |
 | `nivel-2-yaml/exemplo/exemplo_casa_verde_ossie.yaml` | Exemplo preenchido da Casa Verde Café & Empório. **É uma simulação ilustrativa de empresa fictícia**: nomes, tabelas e valores não são de nenhum negócio real. |
 
